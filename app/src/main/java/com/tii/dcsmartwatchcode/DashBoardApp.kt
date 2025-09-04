@@ -31,37 +31,6 @@ fun DashBoardApp (viewModel : HealthDataViewModel =viewModel()){
 	} else {
 		SquareLayout(text)
 	}
-
-	/* Column(modifier = Modifier.padding(16.dp),
-	horizontalAlignment = Alignment.CenterHorizontally) {
-		Text(text = tempText)
-
-		Card(
-			modifier = Modifier
-				.padding(8.dp)
-				.fillMaxWidth()
-				.align(Alignment.CenterHorizontally)
-			,
-
-			) {
-		DCSmartwatchCodeTheme {
-			Box(
-				modifier = Modifier
-					.fillMaxSize()
-					.background(androidx.wear.compose.material.MaterialTheme.colors.background),
-				contentAlignment = Alignment.Center
-
-			) {
-				Text(
-					text = text,
-					modifier = Modifier.padding(16.dp),
-					textAlign = TextAlign.Center,
-					color = Color.White,
-					style = MaterialTheme.typography.labelSmall
-				)
-			}
-		}
-	}*/
 }
 @Composable
 fun RoundLayout(text: String) {
