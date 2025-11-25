@@ -92,6 +92,5 @@ class HealthMonitorUpdateCallback : ExerciseUpdateCallback {
 
 	fun setBLE(bleServer: BLEServer) {
 		this.bleServer = bleServer
-
 	}
 }
