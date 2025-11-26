@@ -8,8 +8,10 @@ package com.tii.dcsmartwatchcode.presentation
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.KeyguardManager.KeyguardLock
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -39,6 +41,9 @@ import androidx.wear.compose.material.TimeText
 import androidx.wear.tooling.preview.devices.WearDevices
 import com.tii.dcsmartwatchcode.R
 import com.tii.dcsmartwatchcode.gpsservice.GPSService
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.ACTION_LOCATION_UPDATE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LATITUDE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LONGITUDE
 import com.tii.dcsmartwatchcode.presentation.theme.DCSmartwatchCodeTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +106,14 @@ class MainActivity : ComponentActivity() {
 		bleServer.StartHealthTracking(bleServer)
 		startTracking()
 
+		val filter = IntentFilter(ACTION_LOCATION_UPDATE)
+		ContextCompat.registerReceiver(
+			this@MainActivity,
+			locationReceiver,
+			filter,
+			ContextCompat.RECEIVER_VISIBLE_TO_INSTANT_APPS
+		)
+
 	}
 	private fun startTracking() {
 		val intent = Intent(this, GPSService::class.java)
@@ -119,7 +132,20 @@ class MainActivity : ComponentActivity() {
 	override fun onStop() {
 		super.onStop()
 		bleServer.StopHealthTracking()
+		unregisterReceiver(locationReceiver)
+	}
 
+	private var longitude: Double = 0.0
+	private var latitude: Double = 0.0
+	private val locationReceiver = object : BroadcastReceiver() {
+		override fun onReceive(context: Context, intent: Intent) {
+			if (intent.action == ACTION_LOCATION_UPDATE) {
+				latitude = intent.getDoubleExtra(EXTRA_LATITUDE, 0.0)
+				longitude = intent.getDoubleExtra(EXTRA_LONGITUDE, 0.0)
+				Log.e("RECEIVER", "Received Lat: $latitude, Lon: $longitude")
+				bleServer.healthData["Location"] = "$latitude, $longitude"
+			}
+		}
 	}
 
 	private fun CheckAndRequestPermission(_permission: List<String>): Boolean {

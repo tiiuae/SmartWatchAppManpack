@@ -1,19 +1,24 @@
 package com.tii.dcsmartwatchcode.presentation
 
-import android.Manifest
 import android.bluetooth.*
 import android.bluetooth.le.*
+import android.content.BroadcastReceiver
 import android.content.Context
-import android.os.Build
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.ParcelUuid
 import android.util.Log
-import androidx.core.app.ActivityCompat.requestPermissions
+import androidx.core.content.ContextCompat
 import androidx.health.services.client.HealthServices
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.ACTION_LOCATION_UPDATE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LATITUDE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LONGITUDE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.collections.get
 
 class  BLEServer(private val context: Context) {
 
@@ -154,6 +159,7 @@ class  BLEServer(private val context: Context) {
 				BluetoothGattCharacteristic.PROPERTY_INDICATE, // Ensure Indicate is set
 		BluetoothGattCharacteristic.PERMISSION_READ
 	)
+	//		, "GPS Location" to "00006980-0000-1000-8000-00805f9b34fb"
 	private val gpsLocationcharacteristic = BluetoothGattCharacteristic(
 		UUID.fromString("00006980-0000-1000-8000-00805f9b34fb"),
 		BluetoothGattCharacteristic.PROPERTY_READ or
@@ -312,7 +318,6 @@ class  BLEServer(private val context: Context) {
 							var datatype = dataToChar[characteristic.uuid.toString()]
 							var data = healthData[datatype]?.toByteArray()
 							Log.i("BLE",characteristic.uuid.toString() +"--"+datatype +"--"+ healthData[datatype])
-
 							bluetoothGattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, data)
 						} catch (_e: Exception) {
 							Log.e("BLE", "SendData: ${_e}")

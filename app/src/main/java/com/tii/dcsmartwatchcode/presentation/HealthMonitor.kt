@@ -26,7 +26,6 @@ class HealthMonitor(private val exerciseClient: ExerciseClient) {
         , DataType.PACE
         , DataType.SPEED
         , DataType.STEPS_PER_MINUTE
-		, DataType.LOCATION
     )
 
     suspend fun Prepare(): Boolean {
