@@ -1,19 +1,24 @@
 package com.tii.dcsmartwatchcode.presentation
 
-import android.Manifest
 import android.bluetooth.*
 import android.bluetooth.le.*
+import android.content.BroadcastReceiver
 import android.content.Context
-import android.os.Build
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.ParcelUuid
 import android.util.Log
-import androidx.core.app.ActivityCompat.requestPermissions
+import androidx.core.content.ContextCompat
 import androidx.health.services.client.HealthServices
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.ACTION_LOCATION_UPDATE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LATITUDE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LONGITUDE
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.collections.get
 
 class  BLEServer(private val context: Context) {
 
@@ -34,6 +39,7 @@ class  BLEServer(private val context: Context) {
 		, "00006977-0000-1000-8000-00805f9b34fb" to false
 		, "00006978-0000-1000-8000-00805f9b34fb" to false
 		, "00006979-0000-1000-8000-00805f9b34fb" to false
+		, "00006980-0000-1000-8000-00805f9b34fb" to false
 	)
 	val healthData = mutableMapOf(
 		"Steps" to "Unknown"
@@ -46,6 +52,7 @@ class  BLEServer(private val context: Context) {
 		, "Floors" to "Unknown"
 		, "Calories" to "Unknown"
 		, "Elevation Gain" to "Unknown"
+		, "Location" to "Unknown"
 	)
 	val dataToChar = mapOf(
 		"00006970-0000-1000-8000-00805f9b34fb" to "Steps"
@@ -58,6 +65,7 @@ class  BLEServer(private val context: Context) {
 		, "00006977-0000-1000-8000-00805f9b34fb" to "Floors"
 		, "00006978-0000-1000-8000-00805f9b34fb" to "Calories"
 		,"00006979-0000-1000-8000-00805f9b34fb" to  "Elevation Gain"
+		,"00006980-0000-1000-8000-00805f9b34fb" to  "Location"
 	)
 	private val charMap = mutableMapOf<String, BluetoothGattCharacteristic?>()
 
@@ -151,6 +159,15 @@ class  BLEServer(private val context: Context) {
 				BluetoothGattCharacteristic.PROPERTY_INDICATE, // Ensure Indicate is set
 		BluetoothGattCharacteristic.PERMISSION_READ
 	)
+	//		, "GPS Location" to "00006980-0000-1000-8000-00805f9b34fb"
+	private val gpsLocationcharacteristic = BluetoothGattCharacteristic(
+		UUID.fromString("00006980-0000-1000-8000-00805f9b34fb"),
+		BluetoothGattCharacteristic.PROPERTY_READ or
+				BluetoothGattCharacteristic.PROPERTY_NOTIFY or
+				BluetoothGattCharacteristic.PROPERTY_WRITE or
+				BluetoothGattCharacteristic.PROPERTY_INDICATE, // Ensure Indicate is set
+		BluetoothGattCharacteristic.PERMISSION_READ
+	)
 
 	fun startServer() {
 		bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
@@ -198,6 +215,8 @@ class  BLEServer(private val context: Context) {
 		charMap.set(distancecharacteristic.uuid.toString(),distancecharacteristic)
 		service.addCharacteristic(speedcharacteristic)
 		charMap.set(speedcharacteristic.uuid.toString(),speedcharacteristic)
+		service.addCharacteristic(gpsLocationcharacteristic)
+		charMap.set(gpsLocationcharacteristic.uuid.toString(),gpsLocationcharacteristic)
 
 		bluetoothGattServer?.addService(service)
 		Log.d("BLE", "GATT server started")
@@ -296,13 +315,9 @@ class  BLEServer(private val context: Context) {
 				CoroutineScope(Dispatchers.Main).launch {
 					withContext(Dispatchers.IO) {
 						try {
-
-						/*	var data = "Smartwatch Data $count".toByteArray()
-							count++*/
 							var datatype = dataToChar[characteristic.uuid.toString()]
 							var data = healthData[datatype]?.toByteArray()
 							Log.i("BLE",characteristic.uuid.toString() +"--"+datatype +"--"+ healthData[datatype])
-
 							bluetoothGattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, data)
 						} catch (_e: Exception) {
 							Log.e("BLE", "SendData: ${_e}")

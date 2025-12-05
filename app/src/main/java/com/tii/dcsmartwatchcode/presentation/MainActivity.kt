@@ -8,8 +8,10 @@ package com.tii.dcsmartwatchcode.presentation
 import android.Manifest
 import android.app.KeyguardManager
 import android.app.KeyguardManager.KeyguardLock
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -38,6 +40,10 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeText
 import androidx.wear.tooling.preview.devices.WearDevices
 import com.tii.dcsmartwatchcode.R
+import com.tii.dcsmartwatchcode.gpsservice.GPSService
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.ACTION_LOCATION_UPDATE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LATITUDE
+import com.tii.dcsmartwatchcode.gpsservice.GPSUtil.Companion.EXTRA_LONGITUDE
 import com.tii.dcsmartwatchcode.presentation.theme.DCSmartwatchCodeTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,26 +69,22 @@ class MainActivity : ComponentActivity() {
 	private lateinit var bleServer: BLEServer
 	val mainUiStates = MainUiStates()
 	private lateinit var keyguardLock : KeyguardLock
-	private val bluetoothPermissions = listOf(
-		android.Manifest.permission.BLUETOOTH,
-		android.Manifest.permission.BLUETOOTH_ADMIN,
-		android.Manifest.permission.BLUETOOTH_CONNECT,
-		android.Manifest.permission.BLUETOOTH_SCAN,
-		android.Manifest.permission.BLUETOOTH_ADVERTISE,
-		android.Manifest.permission.ACCESS_FINE_LOCATION,
-		android.Manifest.permission.ACCESS_COARSE_LOCATION
-	)
-	private val foregroundServicePermissions = listOf(
-		android.Manifest.permission.FOREGROUND_SERVICE,
-		android.Manifest.permission.FOREGROUND_SERVICE_LOCATION,
-		android.Manifest.permission.POST_NOTIFICATIONS
-	)
-	private val healthServicesPermissions = listOf(
-		android.Manifest.permission.ACTIVITY_RECOGNITION,
-		android.Manifest.permission.BODY_SENSORS,
-		android.Manifest.permission.BODY_SENSORS_BACKGROUND,
-		android.Manifest.permission.ACCESS_FINE_LOCATION
-	)
+
+	private val permissionsList: List<String> = arrayOf(
+		Manifest.permission.ACCESS_FINE_LOCATION,
+		Manifest.permission.ACCESS_COARSE_LOCATION,
+		Manifest.permission.ACTIVITY_RECOGNITION,
+		Manifest.permission.BODY_SENSORS,
+		Manifest.permission.BODY_SENSORS_BACKGROUND,
+		Manifest.permission.BLUETOOTH,
+		Manifest.permission.BLUETOOTH_ADMIN,
+		Manifest.permission.BLUETOOTH_ADVERTISE,
+		Manifest.permission.BLUETOOTH_CONNECT,
+		Manifest.permission.BLUETOOTH_SCAN,
+		Manifest.permission.FOREGROUND_SERVICE,
+		Manifest.permission.FOREGROUND_SERVICE_LOCATION,
+		Manifest.permission.POST_NOTIFICATIONS
+	).toList()
 	val permissionLauncher = registerForActivityResult(
 		ActivityResultContracts.RequestPermission()
 	) { _ ->
@@ -91,43 +93,36 @@ class MainActivity : ComponentActivity() {
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		installSplashScreen()
-
 		super.onCreate(savedInstanceState)
-
 		setTheme(android.R.style.Theme_DeviceDefault)
-
+		CheckAndRequestPermission(permissionsList)
 		setContent {
 			WearApp("Android")
 		}
-//		if(CheckAndRequestPermission(foregroundServicePermissions)) {
-//			return
-//		}
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-			ActivityCompat.requestPermissions(
-				this, // ✅ Ensure 'this' is an Activity (MainActivity or AppCompatActivity)
-				arrayOf(
-					Manifest.permission.BLUETOOTH_ADVERTISE,
-					Manifest.permission.BLUETOOTH_CONNECT,
-					Manifest.permission.BLUETOOTH_SCAN
-				),
-				1
-			)
-		}
-
 		window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
 		bleServer = BLEServer(this)
-
 		bleServer.startServer()
 		bleServer.startAdvertising()
 		bleServer.StartHealthTracking(bleServer)
+		startTracking()
+
+		val filter = IntentFilter(ACTION_LOCATION_UPDATE)
+		ContextCompat.registerReceiver(
+			this@MainActivity,
+			locationReceiver,
+			filter,
+			ContextCompat.RECEIVER_VISIBLE_TO_INSTANT_APPS
+		)
 
 	}
-
+	private fun startTracking() {
+		val intent = Intent(this, GPSService::class.java)
+		ContextCompat.startForegroundService(this, intent)
+	}
 	override fun onResume() {
 		super.onResume()
 		if(bleServer != null)
-		bleServer.StartHealthTracking(bleServer)
+			bleServer.StartHealthTracking(bleServer)
 	}
 
 	override fun onPause() {
@@ -137,7 +132,20 @@ class MainActivity : ComponentActivity() {
 	override fun onStop() {
 		super.onStop()
 		bleServer.StopHealthTracking()
+		unregisterReceiver(locationReceiver)
+	}
 
+	private var longitude: Double = 0.0
+	private var latitude: Double = 0.0
+	private val locationReceiver = object : BroadcastReceiver() {
+		override fun onReceive(context: Context, intent: Intent) {
+			if (intent.action == ACTION_LOCATION_UPDATE) {
+				latitude = intent.getDoubleExtra(EXTRA_LATITUDE, 0.0)
+				longitude = intent.getDoubleExtra(EXTRA_LONGITUDE, 0.0)
+				Log.e("RECEIVER", "Received Lat: $latitude, Lon: $longitude")
+				bleServer.healthData["Location"] = "$latitude, $longitude"
+			}
+		}
 	}
 
 	private fun CheckAndRequestPermission(_permission: List<String>): Boolean {
@@ -147,13 +155,11 @@ class MainActivity : ComponentActivity() {
 				ContextCompat.checkSelfPermission(this, i)
 				!= PackageManager.PERMISSION_GRANTED
 			) {
-				Log.i("BLE", "${i.toString()} is not yet granted")
 				requestPermission = i
 				break
 			}
 		}
 		if (requestPermission != "") {
-			Log.i("BLE", "Launching request permission")
 			permissionLauncher.launch(requestPermission)
 			return true
 		}
